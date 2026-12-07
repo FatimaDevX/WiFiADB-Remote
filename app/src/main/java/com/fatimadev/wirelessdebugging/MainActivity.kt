@@ -169,6 +169,28 @@ class MainActivity : Activity() {
         updateDashboard()
     }
 
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == 100 &&
+            grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        ) {
+            startMonitoring()
+        } else if (requestCode == 100) {
+            Toast.makeText(
+                this,
+                "Notification permission is needed to start monitoring.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     private fun stopMonitoring() {
         stopService(Intent(this, MonitoringService::class.java))
         prefs.edit().putBoolean("monitoring", false).apply()

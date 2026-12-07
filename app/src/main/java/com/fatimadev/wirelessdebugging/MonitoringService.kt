@@ -18,41 +18,60 @@ class MonitoringService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+
         createNotificationChannel()
+
         startForeground(1001, notification("Starting Wi-Fi monitoring"))
+
         checkWifi()
+
         monitorTask = executor.scheduleAtFixedRate(
-            { checkWifi() }, 15, 15, TimeUnit.SECONDS
+            { checkWifi() },
+            15,
+            15,
+            TimeUnit.SECONDS
         )
     }
 
     private fun checkWifi() {
-        val manager = getSystemService(ConnectivityManager::class.java)
-        val network = manager.activeNetwork
-        val capabilities = network?.let {
-            manager.getNetworkCapabilities(it)
-        }
+        try {
+            val manager = getSystemService(ConnectivityManager::class.java)
+            val network = manager.activeNetwork
 
-        val connected = capabilities?.hasTransport(
-            NetworkCapabilities.TRANSPORT_WIFI
-        ) == true
+            val capabilities = network?.let {
+                manager.getNetworkCapabilities(it)
+            }
 
-        val status = if (connected) "CONNECTED" else "NOT CONNECTED"
+            val connected =
+                capabilities?.hasTransport(
+                    NetworkCapabilities.TRANSPORT_WIFI
+                ) == true
 
-        prefs.edit()
-            .putBoolean("wifi_connected", connected)
-            .putString("wifi_status", status)
-            .putLong("last_check", System.currentTimeMillis())
-            .apply()
+            val status = if (connected) "CONNECTED" else "NOT CONNECTED"
 
-        val intent = Intent("com.fatimadev.wirelessdebugging.STATUS")
-        intent.setPackage(packageName)
-        sendBroadcast(intent)
+            prefs.edit()
+                .putBoolean("wifi_connected", connected)
+                .putString("wifi_status", status)
+                .putLong("last_check", System.currentTimeMillis())
+                .apply()
 
-        val managerNotification =
+            val intent = Intent(
+                "com.fatimadev.wirelessdebugging.STATUS"
+            )
+
+            intent.setPackage(packageName)
+            sendBroadcast(intent)
+
             getSystemService(NotificationManager::class.java)
+                .notify(1001, notification("Wi-Fi: $status"))
 
-        managerNotification.notify(1001, notification("Wi-Fi: $status"))
+        } catch (e: Exception) {
+            android.util.Log.e(
+                "WirelessDebugging",
+                "Wi-Fi check failed",
+                e
+            )
+        }
     }
 
     private fun notification(message: String): Notification {
@@ -71,6 +90,7 @@ class MonitoringService : Service() {
                 "Wi-Fi Monitoring",
                 NotificationManager.IMPORTANCE_LOW
             )
+
             getSystemService(NotificationManager::class.java)
                 .createNotificationChannel(channel)
         }
@@ -79,7 +99,8 @@ class MonitoringService : Service() {
     override fun onDestroy() {
         monitorTask?.cancel(true)
         executor.shutdownNow()
-        prefs.edit().putBoolean("monitoring", false).apply()
+
+        // Do not erase the user's saved monitoring preference here.
         super.onDestroy()
     }
 
