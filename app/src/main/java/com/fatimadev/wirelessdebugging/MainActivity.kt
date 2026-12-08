@@ -246,7 +246,7 @@ class MainActivity : Activity() {
 
         try {
             startActivity(
-                Intent(Settings.ACTION_SETTINGS)
+                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
             )
         } catch (e: Exception) {
             prefs.edit()

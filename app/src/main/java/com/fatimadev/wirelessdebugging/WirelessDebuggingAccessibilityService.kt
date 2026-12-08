@@ -46,7 +46,8 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
         if (!prefs.getBoolean("check_requested", false)) return
 
         // Only inspect the Android Settings app.
-        if (event.packageName?.toString() != "com.android.settings") return
+        val settingsPackage = event.packageName?.toString().orEmpty()
+        if (!settingsPackage.contains("settings", ignoreCase = true)) return
 
         val now = SystemClock.elapsedRealtime()
         if (now - lastActionTime < 400) return
@@ -71,10 +72,8 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // This may be a search result. Open its row, but never toggle it.
-                if (clickMatchingRow(matchingLabel)) {
-                    lastActionTime = now
-                }
+                // Never click the Wireless Debugging row.
+                // It may toggle the setting on some Android versions.
                 return
             }
 
@@ -185,26 +184,6 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
             val child = node.getChild(i) ?: continue
             collectSwitchControls(child, result)
         }
-    }
-
-    private fun clickMatchingRow(
-        label: AccessibilityNodeInfo
-    ): Boolean {
-        var node = label.parent
-
-        repeat(4) {
-            val current = node ?: return false
-
-            if (current.isClickable && !current.isCheckable) {
-                return current.performAction(
-                    AccessibilityNodeInfo.ACTION_CLICK
-                )
-            }
-
-            node = current.parent
-        }
-
-        return false
     }
 
     private fun findSearchField(
