@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.*
 import android.content.pm.PackageManager
 import android.os.*
+import android.provider.Settings
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
@@ -18,10 +19,11 @@ class MainActivity : Activity() {
         getSharedPreferences("monitoring", MODE_PRIVATE)
     }
 
-    private lateinit var status: TextView
-    private lateinit var dashboard: LinearLayout
+    private lateinit var wifiStatus: TextView
+    private lateinit var debugStatus: TextView
+    private lateinit var accessibilityStatus: TextView
     private lateinit var lastCheck: TextView
-    private var taps = 0
+    private lateinit var checkButton: Button
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -34,7 +36,7 @@ class MainActivity : Activity() {
     private val refresh = object : Runnable {
         override fun run() {
             updateDashboard()
-            handler.postDelayed(this, 15000)
+            handler.postDelayed(this, 5000)
         }
     }
 
@@ -46,7 +48,9 @@ class MainActivity : Activity() {
 
         buildInterface()
 
-        val filter = IntentFilter("com.fatimadev.wirelessdebugging.STATUS")
+        val filter = IntentFilter(
+            "com.fatimadev.wirelessdebugging.STATUS"
+        )
 
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
@@ -60,98 +64,213 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(40), dp(24), dp(24))
+            setPadding(dp(22), dp(35), dp(22), dp(25))
             setBackgroundColor(Color.WHITE)
         }
 
         val title = TextView(this).apply {
-            text = "Wireless Debugging"
-            textSize = 27f
+            text = "WIRELESS DEBUGGING"
+            textSize = 25f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(21, 101, 192))
-            setPadding(0, dp(15), 0, dp(25))
-
-            setOnClickListener {
-                taps++
-                if (taps >= 7) {
-                    dashboard.visibility =
-                        if (dashboard.visibility == android.view.View.VISIBLE)
-                            android.view.View.GONE
-                        else
-                            android.view.View.VISIBLE
-                    taps = 0
-                    updateDashboard()
-                }
-            }
+            setPadding(0, dp(10), 0, dp(25))
         }
 
         val description = TextView(this).apply {
-            text = "Wireless network monitoring"
-            textSize = 16f
+            text = "Wi-Fi and Wireless Debugging Monitor"
+            textSize = 15f
             setTextColor(Color.DKGRAY)
-        }
-
-        status = TextView(this).apply {
-            textSize = 18f
             gravity = Gravity.CENTER
-            setPadding(0, dp(25), 0, dp(25))
         }
 
-        val start = Button(this).apply {
-            text = "START MONITORING"
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(20), dp(18), dp(20))
+            setBackgroundColor(Color.rgb(240, 245, 252))
+        }
+
+        wifiStatus = createStatusText()
+        debugStatus = createStatusText()
+        accessibilityStatus = createStatusText()
+
+        panel.addView(label("WI-FI CONNECTION"))
+        panel.addView(wifiStatus)
+
+        panel.addView(label("WIRELESS DEBUGGING"))
+        panel.addView(debugStatus)
+
+        panel.addView(label("ACCESSIBILITY PERMISSION"))
+        panel.addView(accessibilityStatus)
+
+        lastCheck = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(18), 0, 0)
+        }
+
+        panel.addView(lastCheck)
+
+        val enableButton = Button(this).apply {
+            text = "ENABLE ACCESSIBILITY"
+            setOnClickListener {
+                startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                )
+            }
+        }
+
+        checkButton = Button(this).apply {
+            text = "START CHECK"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(21, 101, 192))
+
+            setOnClickListener {
+                startWirelessDebuggingCheck()
+            }
+        }
+
+        val startWifi = Button(this).apply {
+            text = "START WI-FI MONITORING"
             setOnClickListener {
                 startMonitoring()
             }
         }
 
-        val stop = Button(this).apply {
-            text = "STOP MONITORING"
+        val stopWifi = Button(this).apply {
+            text = "STOP WI-FI MONITORING"
             setOnClickListener {
                 stopMonitoring()
             }
         }
 
-        dashboard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = android.view.View.GONE
-            gravity = Gravity.CENTER
-            setPadding(0, dp(25), 0, 0)
-        }
-
-        dashboard.addView(TextView(this).apply {
-            text = "MONITORING DASHBOARD"
-            textSize = 21f
-            setTextColor(Color.rgb(21, 101, 192))
-        })
-
-        lastCheck = TextView(this).apply {
-            textSize = 16f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, dp(20), 0, 0)
-        }
-
-        dashboard.addView(lastCheck)
-
         root.addView(title)
         root.addView(description)
-        root.addView(status)
-        root.addView(start)
-        root.addView(stop)
-        root.addView(dashboard)
+
+        root.addView(
+            panel,
+            LinearLayout.LayoutParams(
+                -1, -2
+            ).apply {
+                topMargin = dp(25)
+            }
+        )
+
+        root.addView(
+            enableButton,
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(18)
+            }
+        )
+
+        root.addView(
+            checkButton,
+            LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(8)
+            }
+        )
+
+        root.addView(startWifi)
+        root.addView(stopWifi)
 
         setContentView(root)
     }
 
+    private fun createStatusText() =
+        TextView(this).apply {
+            textSize = 19f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, dp(8), 0, dp(18))
+        }
+
+    private fun label(value: String) =
+        TextView(this).apply {
+            text = value
+            textSize = 12f
+            setTextColor(Color.GRAY)
+        }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+
+        val component = ComponentName(
+            this,
+            WirelessDebuggingAccessibilityService::class.java
+        ).flattenToString()
+
+        return enabled.split(":").any {
+            it.equals(component, ignoreCase = true)
+        }
+    }
+
+    private fun startWirelessDebuggingCheck() {
+
+        if (!isAccessibilityEnabled()) {
+            Toast.makeText(
+                this,
+                "Enable Accessibility permission first.",
+                Toast.LENGTH_LONG
+            ).show()
+
+            startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            )
+            return
+        }
+
+        if (prefs.getBoolean("check_requested", false)) {
+            Toast.makeText(
+                this,
+                "A check is already running.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        prefs.edit()
+            .putBoolean("auto_check_enabled", true)
+            .putBoolean("check_requested", true)
+            .putBoolean("search_submitted", false)
+            .putString("wireless_debugging_status", "CHECKING")
+            .putLong("check_started_at", System.currentTimeMillis())
+            .apply()
+
+        checkButton.isEnabled = false
+        updateDashboard()
+
+        try {
+            startActivity(
+                Intent(Settings.ACTION_SETTINGS)
+            )
+        } catch (e: Exception) {
+            prefs.edit()
+                .putBoolean("check_requested", false)
+                .putString(
+                    "wireless_debugging_status",
+                    "UNABLE TO OPEN SETTINGS"
+                )
+                .apply()
+
+            checkButton.isEnabled = true
+            updateDashboard()
+        }
+    }
+
     private fun startMonitoring() {
+
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED) {
-
+            != PackageManager.PERMISSION_GRANTED
+        ) {
             requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                100
             )
             return
         }
@@ -169,57 +288,105 @@ class MainActivity : Activity() {
         updateDashboard()
     }
 
+    private fun stopMonitoring() {
+        stopService(Intent(this, MonitoringService::class.java))
+
+        prefs.edit()
+            .putBoolean("monitoring", false)
+            .apply()
+
+        updateDashboard()
+    }
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
 
         if (requestCode == 100 &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         ) {
             startMonitoring()
-        } else if (requestCode == 100) {
-            Toast.makeText(
-                this,
-                "Notification permission is needed to start monitoring.",
-                Toast.LENGTH_LONG
-            ).show()
         }
-    }
-
-    private fun stopMonitoring() {
-        stopService(Intent(this, MonitoringService::class.java))
-        prefs.edit().putBoolean("monitoring", false).apply()
-        updateDashboard()
     }
 
     private fun updateDashboard() {
-        if (!::status.isInitialized) return
 
-        val active = prefs.getBoolean("monitoring", false)
         val wifi = prefs.getBoolean("wifi_connected", false)
-        val timestamp = prefs.getLong("last_check", 0L)
+        val monitoring = prefs.getBoolean("monitoring", false)
 
-        status.text = if (active) {
-            "MONITORING: ACTIVE\nWi-Fi: " +
-                if (timestamp == 0L) "Checking..." else
-                    if (wifi) "CONNECTED" else "NOT CONNECTED"
-        } else {
-            "MONITORING: STOPPED"
-        }
+        val debug = prefs.getString(
+            "wireless_debugging_status",
+            "NOT CHECKED"
+        ) ?: "NOT CHECKED"
 
-        lastCheck.text = if (timestamp > 0L) {
-            "Wi-Fi: ${if (wifi) "CONNECTED" else "NOT CONNECTED"}\n" +
-                "Last checked: " +
-                SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                    .format(Date(timestamp))
-        } else {
-            "Waiting for first Wi-Fi check."
-        }
+        wifiStatus.text =
+            if (monitoring) {
+                if (wifi) "CONNECTED" else "NOT CONNECTED"
+            } else {
+                "MONITORING STOPPED"
+            }
+
+        wifiStatus.setTextColor(
+            if (wifi && monitoring) Color.rgb(0, 140, 0)
+            else Color.DKGRAY
+        )
+
+        debugStatus.text = debug
+
+        debugStatus.setTextColor(
+            when (debug) {
+                "ON" -> Color.rgb(0, 150, 0)
+                "OFF" -> Color.RED
+                "CHECKING" -> Color.rgb(21, 101, 192)
+                "NOT AVAILABLE" -> Color.rgb(230, 130, 0)
+                else -> Color.DKGRAY
+            }
+        )
+
+        val enabled = isAccessibilityEnabled()
+
+        accessibilityStatus.text =
+            if (enabled) "ENABLED" else "NOT ENABLED"
+
+        accessibilityStatus.setTextColor(
+            if (enabled) Color.rgb(0, 140, 0)
+            else Color.RED
+        )
+
+        val timestamp = prefs.getLong(
+            "wireless_debugging_last_check",
+            0L
+        )
+
+        lastCheck.text =
+            if (timestamp > 0L) {
+                "Last Wireless Debugging check: " +
+                    SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm:ss",
+                        Locale.getDefault()
+                    ).format(Date(timestamp))
+            } else {
+                "No Wireless Debugging check performed yet."
+            }
+
+        val checking = prefs.getBoolean("check_requested", false)
+
+        checkButton.isEnabled = !checking
+        checkButton.text =
+            if (checking) "CHECK IN PROGRESS..." else "START CHECK"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateDashboard()
     }
 
     override fun onDestroy() {

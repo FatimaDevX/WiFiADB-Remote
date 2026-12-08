@@ -241,6 +241,17 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
             .apply()
 
         sendStatusUpdate()
+
+        // Return to the dashboard after completing the scan.
+        val dashboard = Intent(this, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
+
+        startActivity(dashboard)
     }
 
     private fun sendStatusUpdate() {
