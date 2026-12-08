@@ -64,9 +64,6 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
                         query
                     )
                 ) {
-                    searchField.performAction(
-                        AccessibilityNodeInfo.ACTION_IME_ENTER
-                    )
                     prefs.edit().putBoolean("search_submitted", true).apply()
                     lastActionTime = now
                 }
