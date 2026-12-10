@@ -2,6 +2,8 @@ package com.fatimadev.wirelessdebugging
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.graphics.Path
+import android.accessibilityservice.GestureDescription
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -30,9 +32,38 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
             if (!prefs.getBoolean("check_requested", false)) return
 
             performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+
+            handler.postDelayed({
+                performDownwardSwipe()
+            }, 500)
+
+            handler.postDelayed({
+                performDownwardSwipe()
+            }, 1100)
+
             handler.removeCallbacks(checkTimeout)
             handler.postDelayed(checkTimeout, 10000)
         }
+    }
+
+    private fun performDownwardSwipe() {
+        if (!prefs.getBoolean("check_requested", false)) return
+
+        val metrics = resources.displayMetrics
+        val x = metrics.widthPixels / 2f
+
+        val path = Path().apply {
+            moveTo(x, metrics.heightPixels * 0.20f)
+            lineTo(x, metrics.heightPixels * 0.85f)
+        }
+
+        val gesture = GestureDescription.Builder()
+            .addStroke(
+                GestureDescription.StrokeDescription(path, 0, 300)
+            )
+            .build()
+
+        dispatchGesture(gesture, null, null)
     }
 
     override fun onServiceConnected() {
