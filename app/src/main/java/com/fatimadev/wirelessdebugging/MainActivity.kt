@@ -245,8 +245,9 @@ class MainActivity : Activity() {
         updateDashboard()
 
         try {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            sendBroadcast(
+                Intent("com.fatimadev.wirelessdebugging.OPEN_NOTIFICATION_SHADE")
+                    .setPackage(packageName)
             )
         } catch (e: Exception) {
             prefs.edit()

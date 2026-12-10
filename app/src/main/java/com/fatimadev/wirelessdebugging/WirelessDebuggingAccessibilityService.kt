@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -16,243 +15,102 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var lastActionTime = 0L
 
-    private val watchdog = object : Runnable {
-        override fun run() {
-            if (prefs.getBoolean("check_requested", false)) {
-                val started = prefs.getLong("check_started_at", 0L)
+    private val checkTimeout = Runnable {
+        if (prefs.getBoolean("check_requested", false)) {
+            finishCheck("WIRELESS DEBUGGING ITEM NOT FOUND")
+        }
+    }
 
-                if (started > 0L &&
-                    System.currentTimeMillis() - started > 30000L
-                ) {
-                    finishCheck("UNABLE TO CHECK")
-                    return
-                }
-            }
+    private val openShadeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(
+            context: android.content.Context?,
+            intent: Intent?
+        ) {
+            if (!prefs.getBoolean("check_requested", false)) return
 
-            handler.postDelayed(this, 1000)
+            performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            handler.removeCallbacks(checkTimeout)
+            handler.postDelayed(checkTimeout, 10000)
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        handler.removeCallbacks(watchdog)
-        handler.post(watchdog)
+
+        val filter = android.content.IntentFilter(
+            "com.fatimadev.wirelessdebugging.OPEN_NOTIFICATION_SHADE"
+        )
+
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(openShadeReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(openShadeReceiver, filter)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (!prefs.getBoolean("check_requested", false)) return
 
-        // Only inspect the Android Settings app.
-        val settingsPackage = event.packageName?.toString().orEmpty()
-        if (!settingsPackage.contains("settings", ignoreCase = true)) return
-
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastActionTime < 400) return
-
         try {
             val root = rootInActiveWindow ?: return
+            val target = findWirelessDebuggingNode(root) ?: return
 
-            // A visible "no results" message means the setting wasn't found.
-            if (containsNoResultsMessage(root)) {
-                finishCheck("NOT AVAILABLE")
-                return
-            }
+            var clickable: AccessibilityNodeInfo? = target
+            var depth = 0
 
-            // Look for the actual setting label, excluding editable search fields.
-            val matchingLabel = findWirelessDebuggingLabel(root)
+            while (clickable != null && depth <= 2) {
+                if (clickable.isClickable) {
+                    val clicked = clickable.performAction(
+                        AccessibilityNodeInfo.ACTION_CLICK
+                    )
 
-            if (matchingLabel != null) {
-                val status = findRelatedSwitch(matchingLabel)
-
-                if (status != null) {
-                    finishCheck(status)
+                    if (clicked) {
+                        finishCheck("WIRELESS DEBUGGING ITEM TAPPED")
+                    } else {
+                        finishCheck("FOUND - TAP FAILED")
+                    }
                     return
                 }
 
-                // Never click the Wireless Debugging row.
-                // It may toggle the setting on some Android versions.
-                return
+                clickable = clickable.parent
+                depth++
             }
 
-            // Search field: enter the query. Settings may update results automatically.
-            val searchField = findSearchField(root)
-
-            if (searchField != null) {
-                val arguments = android.os.Bundle().apply {
-                    putCharSequence(
-                        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                        "Wireless debugging"
-                    )
-                }
-
-                if (searchField.performAction(
-                        AccessibilityNodeInfo.ACTION_SET_TEXT,
-                        arguments
-                    )
-                ) {
-                    prefs.edit()
-                        .putBoolean("search_submitted", true)
-                        .apply()
-
-                    lastActionTime = now
-                }
-                return
-            }
-
-            // If the search page isn't open, open its Search control.
-            val searchButton = findSearchButton(root)
-
-            if (searchButton != null &&
-                searchButton.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            ) {
-                lastActionTime = now
-            }
+            finishCheck("FOUND - NOT CLICKABLE")
 
         } catch (e: Exception) {
-            Log.e("WirelessDebugging", "Settings inspection failed", e)
+            Log.e("WirelessDebugging", "Panel inspection failed", e)
             finishCheck("UNABLE TO CHECK")
         }
     }
 
-    private fun findWirelessDebuggingLabel(
+    private fun findWirelessDebuggingNode(
         node: AccessibilityNodeInfo
     ): AccessibilityNodeInfo? {
-        val text = node.text?.toString().orEmpty()
-        val description = node.contentDescription?.toString().orEmpty()
-
-        if (!node.isEditable &&
-            (
-                text.contains("wireless debugging", ignoreCase = true) ||
-                description.contains("wireless debugging", ignoreCase = true)
-            )
-        ) {
-            return node
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findWirelessDebuggingLabel(child)
-            if (found != null) return found
-        }
-
-        return null
-    }
-
-    private fun findRelatedSwitch(
-        label: AccessibilityNodeInfo
-    ): String? {
-        var parent = label.parent
-
-        // Only inspect nearby row containers, not the entire screen.
-        repeat(3) {
-            val row = parent ?: return null
-            val controls = mutableListOf<AccessibilityNodeInfo>()
-
-            collectSwitchControls(row, controls)
-
-            if (controls.size == 1 && row.isClickable) {
-                return if (controls[0].isChecked) "ON" else "OFF"
-            }
-
-            parent = row.parent
-        }
-
-        return null
-    }
-
-    private fun collectSwitchControls(
-        node: AccessibilityNodeInfo,
-        result: MutableList<AccessibilityNodeInfo>
-    ) {
-        val className = node.className?.toString().orEmpty()
-
-        if (node.isCheckable &&
-            (
-                className.contains("switch", ignoreCase = true) ||
-                className.contains("checkbox", ignoreCase = true) ||
-                className.contains("toggle", ignoreCase = true)
-            )
-        ) {
-            result.add(node)
-            return
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            collectSwitchControls(child, result)
-        }
-    }
-
-    private fun findSearchField(
-        node: AccessibilityNodeInfo
-    ): AccessibilityNodeInfo? {
-        val className = node.className?.toString().orEmpty()
-
-        if (node.isEditable &&
-            className.contains("EditText", ignoreCase = true)
-        ) {
-            return node
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findSearchField(child)
-            if (found != null) return found
-        }
-
-        return null
-    }
-
-    private fun findSearchButton(
-        node: AccessibilityNodeInfo
-    ): AccessibilityNodeInfo? {
-        val text = node.text?.toString().orEmpty()
-        val description = node.contentDescription?.toString().orEmpty()
-        val label = "$text $description"
-
-        if (node.isClickable &&
-            label.contains("search", ignoreCase = true) &&
-            !label.contains("wireless debugging", ignoreCase = true)
-        ) {
-            return node
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = findSearchButton(child)
-            if (found != null) return found
-        }
-
-        return null
-    }
-
-    private fun containsNoResultsMessage(
-        node: AccessibilityNodeInfo
-    ): Boolean {
-        val text = node.text?.toString().orEmpty()
-        val description = node.contentDescription?.toString().orEmpty()
-        val combined = "$text $description"
+        val text = node.text?.toString()?.trim().orEmpty()
+        val description = node.contentDescription?.toString()?.trim().orEmpty()
 
         if (
-            combined.contains("no results", ignoreCase = true) ||
-            combined.contains("nothing found", ignoreCase = true) ||
-            combined.contains("no items", ignoreCase = true)
+            text.equals("Wireless debugging", ignoreCase = true) ||
+            description.equals("Wireless debugging", ignoreCase = true)
         ) {
-            return true
+            return node
         }
 
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            if (containsNoResultsMessage(child)) return true
+            val match = findWirelessDebuggingNode(child)
+            if (match != null) return match
         }
 
-        return false
+        return null
     }
 
     private fun finishCheck(status: String) {
+        handler.removeCallbacks(checkTimeout)
         if (!prefs.getBoolean("check_requested", false)) return
 
         prefs.edit()
@@ -266,29 +124,21 @@ class WirelessDebuggingAccessibilityService : AccessibilityService() {
             .putBoolean("auto_check_enabled", false)
             .apply()
 
-        handler.removeCallbacks(watchdog)
-
-        val update = Intent("com.fatimadev.wirelessdebugging.STATUS")
-        update.setPackage(packageName)
-        sendBroadcast(update)
-
-        val dashboard = Intent(this, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-        }
-
-        startActivity(dashboard)
+        sendBroadcast(
+            Intent("com.fatimadev.wirelessdebugging.STATUS")
+                .setPackage(packageName)
+        )
     }
 
-    override fun onInterrupt() {
-        // No setting is changed when the service is interrupted.
-    }
+    override fun onInterrupt() {}
 
     override fun onDestroy() {
-        handler.removeCallbacks(watchdog)
+        try {
+            unregisterReceiver(openShadeReceiver)
+        } catch (_: Exception) {
+        }
+
+        handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 }
