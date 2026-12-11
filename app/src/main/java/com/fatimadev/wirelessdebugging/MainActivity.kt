@@ -318,15 +318,59 @@ class MainActivity : Activity() {
         }
     }
 
+
+    // Read the actual Android Wireless Debugging state.
+    private fun readWirelessDebuggingState(): String {
+        return try {
+            when (
+                Settings.Global.getInt(
+                    contentResolver,
+                    "adb_wifi_enabled",
+                    -1
+                )
+            ) {
+                1 -> "ON"
+                0 -> "OFF"
+                else -> "UNKNOWN"
+            }
+        } catch (e: Exception) {
+            "UNKNOWN"
+        }
+    }
+
+    private fun refreshWirelessDebuggingState(): String {
+        val current = readWirelessDebuggingState()
+
+        val previous = prefs.getString(
+            "last_confirmed_debug_state", ""
+        ) ?: ""
+
+        if (current != "UNKNOWN" && current != previous) {
+            prefs.edit()
+                .putString("last_confirmed_debug_state", current)
+                .putLong(
+                    "debug_state_changed_at",
+                    System.currentTimeMillis()
+                )
+                .apply()
+        }
+
+        prefs.edit()
+            .putLong(
+                "debug_state_last_verified",
+                System.currentTimeMillis()
+            )
+            .apply()
+
+        return current
+    }
+
     private fun updateDashboard() {
 
         val wifi = prefs.getBoolean("wifi_connected", false)
         val monitoring = prefs.getBoolean("monitoring", false)
 
-        val debug = prefs.getString(
-            "wireless_debugging_status",
-            "NOT CHECKED"
-        ) ?: "NOT CHECKED"
+        val debug = refreshWirelessDebuggingState()
 
         wifiStatus.text =
             if (monitoring) {
@@ -346,7 +390,7 @@ class MainActivity : Activity() {
             when (debug) {
                 "ON" -> Color.rgb(0, 150, 0)
                 "OFF" -> Color.RED
-                "CHECKING" -> Color.rgb(21, 101, 192)
+                "CHECKING" -> Color.rgb(21, 101, 192)\n            "UNKNOWN" -> Color.rgb(230, 130, 0)
                 "NOT AVAILABLE" -> Color.rgb(230, 130, 0)
                 else -> Color.DKGRAY
             }
@@ -367,16 +411,31 @@ class MainActivity : Activity() {
             0L
         )
 
-        lastCheck.text =
-            if (timestamp > 0L) {
-                "Last Wireless Debugging check: " +
+        val stateChanged = prefs.getLong(
+            "debug_state_changed_at", 0L
+        )
+
+        lastCheck.text = buildString {
+            append("Last check: ")
+            append(
+                if (timestamp > 0L)
                     SimpleDateFormat(
                         "dd/MM/yyyy HH:mm:ss",
                         Locale.getDefault()
                     ).format(Date(timestamp))
-            } else {
-                "No Wireless Debugging check performed yet."
-            }
+                else "Not recorded"
+            )
+
+            append("\\nLast confirmed state change: ")
+            append(
+                if (stateChanged > 0L)
+                    SimpleDateFormat(
+                        "dd/MM/yyyy HH:mm:ss",
+                        Locale.getDefault()
+                    ).format(Date(stateChanged))
+                else "Not recorded"
+            )
+        }
 
         val checking = prefs.getBoolean("check_requested", false)
 
