@@ -390,7 +390,8 @@ class MainActivity : Activity() {
             when (debug) {
                 "ON" -> Color.rgb(0, 150, 0)
                 "OFF" -> Color.RED
-                "CHECKING" -> Color.rgb(21, 101, 192)\n            "UNKNOWN" -> Color.rgb(230, 130, 0)
+                "CHECKING" -> Color.rgb(21, 101, 192)
+                "UNKNOWN" -> Color.rgb(230, 130, 0)
                 "NOT AVAILABLE" -> Color.rgb(230, 130, 0)
                 else -> Color.DKGRAY
             }
