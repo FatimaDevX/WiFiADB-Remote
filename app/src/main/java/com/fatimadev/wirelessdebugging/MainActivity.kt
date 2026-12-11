@@ -124,7 +124,7 @@ class MainActivity : Activity() {
         }
 
         checkButton = Button(this).apply {
-            text = "RUN NOW (ENSURE ON)"
+            text = "START CHECK"
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(21, 101, 192))
 
@@ -319,48 +319,32 @@ class MainActivity : Activity() {
     }
 
 
-    // Read the actual Android Wireless Debugging state.
     private fun readWirelessDebuggingState(): String {
         return try {
-            when (
-                Settings.Global.getInt(
-                    contentResolver,
-                    "adb_wifi_enabled",
-                    -1
-                )
-            ) {
+            when (Settings.Global.getInt(
+                contentResolver,
+                "adb_wifi_enabled",
+                -1
+            )) {
                 1 -> "ON"
                 0 -> "OFF"
                 else -> "UNKNOWN"
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             "UNKNOWN"
         }
     }
 
     private fun refreshWirelessDebuggingState(): String {
         val current = readWirelessDebuggingState()
-
-        val previous = prefs.getString(
-            "last_confirmed_debug_state", ""
-        ) ?: ""
+        val previous = prefs.getString("last_confirmed_debug_state", "")
 
         if (current != "UNKNOWN" && current != previous) {
             prefs.edit()
                 .putString("last_confirmed_debug_state", current)
-                .putLong(
-                    "debug_state_changed_at",
-                    System.currentTimeMillis()
-                )
+                .putLong("debug_state_changed_at", System.currentTimeMillis())
                 .apply()
         }
-
-        prefs.edit()
-            .putLong(
-                "debug_state_last_verified",
-                System.currentTimeMillis()
-            )
-            .apply()
 
         return current
     }
@@ -391,7 +375,6 @@ class MainActivity : Activity() {
                 "ON" -> Color.rgb(0, 150, 0)
                 "OFF" -> Color.RED
                 "CHECKING" -> Color.rgb(21, 101, 192)
-                "UNKNOWN" -> Color.rgb(230, 130, 0)
                 "NOT AVAILABLE" -> Color.rgb(230, 130, 0)
                 else -> Color.DKGRAY
             }
@@ -412,37 +395,40 @@ class MainActivity : Activity() {
             0L
         )
 
+
         val stateChanged = prefs.getLong(
             "debug_state_changed_at", 0L
+        )
+
+        val formatter = SimpleDateFormat(
+            "dd/MM/yyyy HH:mm:ss",
+            Locale.getDefault()
         )
 
         lastCheck.text = buildString {
             append("Last check: ")
             append(
-                if (timestamp > 0L)
-                    SimpleDateFormat(
-                        "dd/MM/yyyy HH:mm:ss",
-                        Locale.getDefault()
-                    ).format(Date(timestamp))
+                if (timestamp > 0L) formatter.format(Date(timestamp))
                 else "Not recorded"
             )
 
-            append("\nLast confirmed state change: ")
+            append("\\nWireless Debugging state: ")
+            append(debug)
+
+            append("\\nLast state change: ")
             append(
                 if (stateChanged > 0L)
-                    SimpleDateFormat(
-                        "dd/MM/yyyy HH:mm:ss",
-                        Locale.getDefault()
-                    ).format(Date(stateChanged))
+                    formatter.format(Date(stateChanged))
                 else "Not recorded"
             )
         }
+
 
         val checking = prefs.getBoolean("check_requested", false)
 
         checkButton.isEnabled = !checking
         checkButton.text =
-            if (checking) "CHECK IN PROGRESS..." else "RUN NOW (ENSURE ON)"
+            if (checking) "CHECK IN PROGRESS..." else "START CHECK"
     }
 
     override fun onResume() {
