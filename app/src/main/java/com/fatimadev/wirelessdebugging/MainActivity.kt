@@ -124,7 +124,7 @@ class MainActivity : Activity() {
         }
 
         checkButton = Button(this).apply {
-            text = "START CHECK"
+            text = "RUN NOW (ENSURE ON)"
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(21, 101, 192))
 
@@ -427,7 +427,7 @@ class MainActivity : Activity() {
                 else "Not recorded"
             )
 
-            append("\\nLast confirmed state change: ")
+            append("\nLast confirmed state change: ")
             append(
                 if (stateChanged > 0L)
                     SimpleDateFormat(
@@ -442,7 +442,7 @@ class MainActivity : Activity() {
 
         checkButton.isEnabled = !checking
         checkButton.text =
-            if (checking) "CHECK IN PROGRESS..." else "START CHECK"
+            if (checking) "CHECK IN PROGRESS..." else "RUN NOW (ENSURE ON)"
     }
 
     override fun onResume() {
