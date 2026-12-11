@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.fatimadev.wirelessdebugging"
+        applicationId = "com.fatimadev.wifiadbremote"
         minSdk = 26
         targetSdk = 35
 
